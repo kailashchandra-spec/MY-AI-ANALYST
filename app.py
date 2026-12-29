@@ -2,9 +2,11 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import numpy as np
+import os
+from google import genai
 
 # ==========================================
-# PAGE CONFIGURATION
+# PAGE SETTINGS
 # ==========================================
 
 st.set_page_config(
@@ -12,6 +14,27 @@ st.set_page_config(
     page_icon="📊",
     layout="wide"
 )
+
+# ==========================================
+# GEMINI AI CONNECTION
+# ==========================================
+
+GEMINI_CONNECTED = False
+client = None
+
+try:
+    api_key = st.secrets["GEMINI_API_KEY"]
+
+    if api_key:
+        client = genai.Client(api_key=api_key)
+        GEMINI_CONNECTED = True
+
+except Exception:
+    GEMINI_CONNECTED = False
+
+# ==========================================
+# OLD WEBSITE CODE STARTS BELOW
+# ==========================================
 
 # ==========================================
 # NEON CSS
