@@ -2,7 +2,6 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import numpy as np
-import os
 from google import genai
 
 # ==========================================
@@ -16,7 +15,7 @@ st.set_page_config(
 )
 
 # ==========================================
-# GEMINI AI CONNECTION
+# GEMINI API CONNECTION
 # ==========================================
 
 GEMINI_MODEL = "gemini-2.5-flash"
@@ -25,28 +24,38 @@ client = None
 
 try:
     api_key = st.secrets.get("GEMINI_API_KEY", "")
-
     if api_key:
         client = genai.Client(api_key=api_key)
         GEMINI_CONNECTED = True
-
 except Exception:
     GEMINI_CONNECTED = False
     client = None
 
 # ==========================================
-# NEON CSS
+# SESSION STATE
+# ==========================================
+
+if "data" not in st.session_state:
+    st.session_state.data = None
+
+if "uploaded_key" not in st.session_state:
+    st.session_state.uploaded_key = None
+
+if "chat_history" not in st.session_state:
+    st.session_state.chat_history = []
+
+# ==========================================
+# NEON DESIGN
 # ==========================================
 
 st.markdown("""
 <style>
-
 .stApp {
     background-color: #080B12;
     color: white;
 }
 
-h1, h2, h3, h4, p, label, span {
+h1, h2, h3, h4, p, label {
     color: white;
 }
 
@@ -91,16 +100,9 @@ section[data-testid="stSidebar"] {
 .stButton > button {
     background: #00FFB3;
     color: #080B12;
-    border: none;
     border-radius: 8px;
     font-weight: bold;
 }
-
-.stButton > button:hover {
-    background: #00D9FF;
-    color: #080B12;
-}
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -119,29 +121,58 @@ st.markdown(
 )
 
 # ==========================================
-# SESSION STATE
-# ==========================================
-
-if "data" not in st.session_state:
-    st.session_state.data = None
-
-if "chat_history" not in st.session_state:
-    st.session_state.chat_history = []
-
-# ==========================================
-# SIDEBAR
+# CONTROL PANEL
 # ==========================================
 
 st.sidebar.title("⚡ CONTROL PANEL")
 
-if GEMINI_CONNECTED:
-    st.sidebar.success("🟢 Gemini API key loaded")
-else:
-    st.sidebar.warning("🟠 Gemini API key not configured")
+uploaded_file = st.sidebar.file_uploader(
+    "Upload Your Dataset",
+    type=["csv", "xlsx"]
+)
+
+if uploaded_file is not None:
+
+    try:
+        upload_key = f"{uploaded_file.name}_{uploaded_file.size}"
+
+        if st.session_state.uploaded_key != upload_key:
+
+            if uploaded_file.name.lower().endswith(".csv"):
+
+                try:
+                    new_df = pd.read_csv(uploaded_file)
+
+                except UnicodeDecodeError:
+                    uploaded_file.seek(0)
+                    new_df = pd.read_csv(
+                        uploaded_file,
+                        encoding="latin-1"
+                    )
+
+            else:
+                new_df = pd.read_excel(uploaded_file)
+
+            st.session_state.data = new_df.copy()
+            st.session_state.uploaded_key = upload_key
+            st.session_state.chat_history = []
+
+        st.sidebar.success("Dataset Uploaded Successfully!")
+
+    except Exception as e:
+        st.sidebar.error(f"File Error: {e}")
 
 # ==========================================
 # GEMINI API TEST
 # ==========================================
+
+st.sidebar.markdown("---")
+st.sidebar.subheader("🤖 Gemini AI Connection")
+
+if GEMINI_CONNECTED:
+    st.sidebar.success("API Key Detected")
+else:
+    st.sidebar.warning("API Key Not Detected")
 
 if st.sidebar.button("🔌 Test Gemini API"):
 
@@ -154,83 +185,21 @@ if st.sidebar.button("🔌 Test Gemini API"):
     else:
 
         try:
-
-            test_response = client.models.generate_content(
+            response = client.models.generate_content(
                 model=GEMINI_MODEL,
                 contents="Reply with exactly: Gemini API connected successfully."
             )
 
-            if test_response.text:
-
-                st.sidebar.success(
-                    "✅ Gemini API Connected!"
-                )
-
-                st.sidebar.caption(test_response.text)
+            if response.text:
+                st.sidebar.success("✅ Gemini API Connected!")
+                st.sidebar.caption(response.text)
 
             else:
-
-                st.sidebar.warning(
-                    "API responded, but returned no text."
-                )
+                st.sidebar.warning("API returned no text.")
 
         except Exception as e:
-
-            st.sidebar.error(
-                "❌ Gemini API test failed"
-            )
-
+            st.sidebar.error("❌ Gemini API Test Failed")
             st.sidebar.caption(str(e))
-
-# ==========================================
-# FILE UPLOADER
-# ==========================================
-
-uploaded_file = st.sidebar.file_uploader(
-    "Upload Your Dataset",
-    type=["csv", "xlsx"]
-)
-
-if uploaded_file is not None:
-
-    try:
-
-        upload_key = f"{uploaded_file.name}_{uploaded_file.size}"
-
-        if st.session_state.get("uploaded_key") != upload_key:
-
-            if uploaded_file.name.lower().endswith(".csv"):
-
-                try:
-
-                    new_df = pd.read_csv(uploaded_file)
-
-                except UnicodeDecodeError:
-
-                    uploaded_file.seek(0)
-
-                    new_df = pd.read_csv(
-                        uploaded_file,
-                        encoding="latin-1"
-                    )
-
-            else:
-
-                new_df = pd.read_excel(uploaded_file)
-
-            st.session_state.data = new_df.copy()
-
-            st.session_state.uploaded_key = upload_key
-
-            st.session_state.chat_history = []
-
-        st.sidebar.success(
-            "Dataset Uploaded Successfully!"
-        )
-
-    except Exception as e:
-
-        st.sidebar.error(f"File Error: {e}")
 
 # ==========================================
 # CHECK DATA
@@ -238,9 +207,7 @@ if uploaded_file is not None:
 
 if st.session_state.data is None:
 
-    st.info(
-        "Upload a CSV or Excel file from the sidebar to begin."
-    )
+    st.info("Upload a CSV or Excel file to begin.")
 
     st.markdown("""
     ### Dashboard Features
@@ -251,7 +218,7 @@ if st.session_state.data is None:
     - Top 10 Analysis
     - Correlation Heatmap
     - Data Cleaning
-    - AI Data Chatbot
+    - Gemini AI Chatbot
     - Excel and CSV Analysis
     """)
 
@@ -260,50 +227,41 @@ if st.session_state.data is None:
 df = st.session_state.data.copy()
 
 if df.empty:
-
-    st.warning("Your dataset is empty.")
-
+    st.warning("Dataset is empty.")
     st.stop()
 
 # ==========================================
-# KPI CARDS
+# DASHBOARD OVERVIEW
 # ==========================================
 
 st.markdown("## 📊 Dashboard Overview")
 
 total_rows = len(df)
-
 total_columns = len(df.columns)
-
 missing_values = int(df.isnull().sum().sum())
-
 duplicate_rows = int(df.duplicated().sum())
 
 k1, k2, k3, k4 = st.columns(4)
 
 with k1:
-
     st.markdown(
         f'<div class="kpi-card"><div class="kpi-title">TOTAL ROWS</div><div class="kpi-value">{total_rows:,}</div></div>',
         unsafe_allow_html=True
     )
 
 with k2:
-
     st.markdown(
         f'<div class="kpi-card"><div class="kpi-title">TOTAL COLUMNS</div><div class="kpi-value">{total_columns:,}</div></div>',
         unsafe_allow_html=True
     )
 
 with k3:
-
     st.markdown(
         f'<div class="kpi-card"><div class="kpi-title">MISSING VALUES</div><div class="kpi-value">{missing_values:,}</div></div>',
         unsafe_allow_html=True
     )
 
 with k4:
-
     st.markdown(
         f'<div class="kpi-card"><div class="kpi-title">DUPLICATES</div><div class="kpi-value">{duplicate_rows:,}</div></div>',
         unsafe_allow_html=True
@@ -370,23 +328,13 @@ with tab_insights:
     )
 
     if missing_values > 0:
-
-        st.warning(
-            f"{missing_values:,} missing values found."
-        )
-
+        st.warning(f"{missing_values:,} missing values found.")
     else:
-
         st.success("No missing values found.")
 
     if duplicate_rows > 0:
-
-        st.warning(
-            f"{duplicate_rows:,} duplicate records found."
-        )
-
+        st.warning(f"{duplicate_rows:,} duplicate rows found.")
     else:
-
         st.success("No duplicate records found.")
 
     numeric_cols = df.select_dtypes(
@@ -418,19 +366,8 @@ with tab_insights:
             fig = px.imshow(
                 corr,
                 text_auto=True,
-                color_continuous_scale=[
-                    "#080B12",
-                    "#FF00E6",
-                    "#00D9FF",
-                    "#00FFB3"
-                ],
+                color_continuous_scale="Viridis",
                 title="Feature Correlation Heatmap"
-            )
-
-            fig.update_layout(
-                paper_bgcolor="#080B12",
-                plot_bgcolor="#111827",
-                font_color="#FFFFFF"
             )
 
             st.plotly_chart(
@@ -439,60 +376,63 @@ with tab_insights:
             )
 
     else:
-
         st.info("No numeric columns found.")
-      # ==========================================
+
+# ==========================================
 # VISUALIZATION
 # ==========================================
 
 with tab_visualize:
 
-    st.subheader("📈 Interactive Data Visualization")
+    st.subheader("⚡ Interactive Visualization")
 
-    col1, col2 = st.columns(2)
+    all_columns = df.columns.tolist()
 
-    with col1:
-
-        x_col = st.selectbox(
-            "Select X-Axis",
-            df.columns,
-            key="visual_x"
-        )
-
-    with col2:
-
-        y_options = df.select_dtypes(
-            include=np.number
-        ).columns.tolist()
-
-        y_col = st.selectbox(
-            "Select Y-Axis",
-            y_options if y_options else df.columns,
-            key="visual_y"
-        )
+    numeric_cols = df.select_dtypes(
+        include=np.number
+    ).columns.tolist()
 
     chart_type = st.selectbox(
         "Select Chart Type",
         [
             "Bar Chart",
             "Line Chart",
-            "Scatter Plot",
             "Pie Chart",
+            "Scatter Plot",
             "Histogram",
             "Box Plot"
         ]
     )
 
-    if st.button("Generate Chart"):
+    fig = None
 
-        try:
+    if chart_type == "Bar Chart":
 
-            if chart_type == "Bar Chart":
+        if numeric_cols:
+
+            x_col = st.selectbox(
+                "Select Category Column",
+                all_columns,
+                key="bar_x"
+            )
+
+            available_y = [
+                c for c in numeric_cols if c != x_col
+            ]
+
+            if available_y:
+
+                y_col = st.selectbox(
+                    "Select Value Column",
+                    available_y,
+                    key="bar_y"
+                )
 
                 chart_data = df.groupby(
                     x_col,
-                    dropna=False
-                )[y_col].sum().reset_index()
+                    dropna=False,
+                    as_index=False
+                )[y_col].sum()
 
                 fig = px.bar(
                     chart_data,
@@ -501,69 +441,150 @@ with tab_visualize:
                     title=f"{y_col} by {x_col}"
                 )
 
-            elif chart_type == "Line Chart":
+            else:
+                st.warning("Select different X and Y columns.")
+
+        else:
+            st.warning("No numeric columns found.")
+
+    elif chart_type == "Line Chart":
+
+        if numeric_cols:
+
+            x_col = st.selectbox(
+                "Select X Axis",
+                all_columns,
+                key="line_x"
+            )
+
+            available_y = [
+                c for c in numeric_cols if c != x_col
+            ]
+
+            if available_y:
+
+                y_col = st.selectbox(
+                    "Select Y Axis",
+                    available_y,
+                    key="line_y"
+                )
 
                 fig = px.line(
                     df,
                     x=x_col,
                     y=y_col,
-                    title=f"{y_col} Trend"
-                )
-
-            elif chart_type == "Scatter Plot":
-
-                fig = px.scatter(
-                    df,
-                    x=x_col,
-                    y=y_col,
-                    title=f"{x_col} vs {y_col}"
-                )
-
-            elif chart_type == "Pie Chart":
-
-                chart_data = df.groupby(
-                    x_col,
-                    dropna=False
-                )[y_col].sum().reset_index()
-
-                fig = px.pie(
-                    chart_data,
-                    names=x_col,
-                    values=y_col,
-                    title=f"{y_col} Distribution"
-                )
-
-            elif chart_type == "Histogram":
-
-                fig = px.histogram(
-                    df,
-                    x=y_col,
-                    title=f"{y_col} Distribution"
+                    markers=True
                 )
 
             else:
+                st.warning("Select different X and Y columns.")
 
-                fig = px.box(
-                    df,
-                    y=y_col,
-                    title=f"{y_col} Box Plot"
-                )
+        else:
+            st.warning("No numeric columns found.")
 
-            fig.update_layout(
-                paper_bgcolor="#080B12",
-                plot_bgcolor="#111827",
-                font_color="#FFFFFF"
+    elif chart_type == "Pie Chart":
+
+        category_col = st.selectbox(
+            "Select Category",
+            all_columns,
+            key="pie_category"
+        )
+
+        pie_data = (
+            df[category_col]
+            .fillna("Missing")
+            .astype(str)
+            .value_counts()
+            .head(10)
+            .reset_index()
+        )
+
+        pie_data.columns = [category_col, "Count"]
+
+        fig = px.pie(
+            pie_data,
+            names=category_col,
+            values="Count"
+        )
+
+    elif chart_type == "Scatter Plot":
+
+        if len(numeric_cols) >= 2:
+
+            x_col = st.selectbox(
+                "Select X Axis",
+                numeric_cols,
+                key="scatter_x"
             )
 
-            st.plotly_chart(
-                fig,
-                use_container_width=True
+            available_y = [
+                c for c in numeric_cols if c != x_col
+            ]
+
+            y_col = st.selectbox(
+                "Select Y Axis",
+                available_y,
+                key="scatter_y"
             )
 
-        except Exception as e:
+            fig = px.scatter(
+                df,
+                x=x_col,
+                y=y_col
+            )
 
-            st.error(f"Chart Error: {e}")
+        else:
+            st.warning("Scatter Plot needs two numeric columns.")
 
+    elif chart_type == "Histogram":
+
+        if numeric_cols:
+
+            x_col = st.selectbox(
+                "Select Numeric Column",
+                numeric_cols,
+                key="hist_x"
+            )
+
+            fig = px.histogram(
+                df,
+                x=x_col
+            )
+
+        else:
+            st.warning("No numeric columns found.")
+
+    elif chart_type == "Box Plot":
+
+        if numeric_cols:
+
+            x_col = st.selectbox(
+                "Select Numeric Column",
+                numeric_cols,
+                key="box_x"
+            )
+
+            fig = px.box(
+                df,
+                y=x_col
+            )
+
+        else:
+            st.warning("No numeric columns found.")
+
+    if fig is not None:
+
+        fig.update_layout(
+            paper_bgcolor="#080B12",
+            plot_bgcolor="#111827",
+            font_color="#FFFFFF",
+            title_font_color="#00FFB3"
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
 
 # ==========================================
 # TOP 10 ANALYSIS
@@ -571,65 +592,50 @@ with tab_visualize:
 
 with tab_top10:
 
-    st.subheader("🏆 Top 10 Analysis")
+    st.subheader("🏆 Top 10 Records Analysis")
 
-    numeric_columns = df.select_dtypes(
+    numeric_cols = df.select_dtypes(
         include=np.number
     ).columns.tolist()
 
-    if numeric_columns:
+    if numeric_cols:
 
-        selected_metric = st.selectbox(
-            "Select Numeric Column",
-            numeric_columns,
-            key="top10_metric"
+        selected_col = st.selectbox(
+            "Choose Numeric Column",
+            numeric_cols,
+            key="top10_col"
         )
 
-        selected_category = st.selectbox(
-            "Select Category Column",
-            df.columns,
-            key="top10_category"
+        sort_order = st.radio(
+            "Choose Ranking",
+            ["Highest 10", "Lowest 10"],
+            horizontal=True
         )
 
-        if st.button("Show Top 10"):
+        if sort_order == "Highest 10":
+            top_data = df.nlargest(10, selected_col)
+        else:
+            top_data = df.nsmallest(10, selected_col)
 
-            top_data = df.groupby(
-                selected_category,
-                dropna=False
-            )[selected_metric].sum().reset_index()
+        st.dataframe(
+            top_data,
+            use_container_width=True
+        )
 
-            top_data = top_data.sort_values(
-                by=selected_metric,
-                ascending=False
-            ).head(10)
+        fig = px.bar(
+            top_data,
+            x=top_data.index.astype(str),
+            y=selected_col,
+            title=f"{sort_order} - {selected_col}"
+        )
 
-            st.dataframe(
-                top_data,
-                use_container_width=True
-            )
-
-            fig = px.bar(
-                top_data,
-                x=selected_category,
-                y=selected_metric,
-                title=f"Top 10 by {selected_metric}"
-            )
-
-            fig.update_layout(
-                paper_bgcolor="#080B12",
-                plot_bgcolor="#111827",
-                font_color="#FFFFFF"
-            )
-
-            st.plotly_chart(
-                fig,
-                use_container_width=True
-            )
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
 
     else:
-
-        st.info("No numeric columns available.")
-
+        st.warning("No numeric columns available.")
 
 # ==========================================
 # DATA CLEANING
@@ -639,293 +645,247 @@ with tab_clean:
 
     st.subheader("🧹 Data Cleaning Center")
 
-    st.write("Clean your dataset and improve data quality.")
+    st.write("Current Dataset:", df.shape)
 
     st.markdown("### Missing Values")
 
-    missing_report = pd.DataFrame({
-        "Column": df.columns,
-        "Missing Values": df.isnull().sum().values,
-        "Missing Percentage": (
-            df.isnull().mean().values * 100
-        ).round(2)
+    missing_df = pd.DataFrame({
+        "Column": df.columns.astype(str),
+        "Missing Values": df.isnull().sum().values
     })
 
     st.dataframe(
-        missing_report,
+        missing_df,
         use_container_width=True
     )
 
-    st.markdown("### Duplicate Records")
+    if st.button("Remove Duplicate Rows"):
 
-    st.write(
-        f"Total Duplicate Rows: {df.duplicated().sum()}"
+        cleaned_df = df.drop_duplicates()
+
+        removed = len(df) - len(cleaned_df)
+
+        st.session_state.data = cleaned_df.copy()
+
+        st.success(f"{removed} duplicate rows removed.")
+
+        st.rerun()
+
+    st.markdown("### Fill Missing Values")
+
+    missing_col = st.selectbox(
+        "Select Column",
+        df.columns.tolist(),
+        key="clean_column"
     )
 
-    cleaning_action = st.selectbox(
-        "Select Cleaning Operation",
-        [
-            "Select Operation",
-            "Remove Duplicate Rows",
-            "Fill Missing Values with 0",
-            "Fill Missing Values with Mean",
-            "Fill Missing Values with Median",
-            "Fill Missing Values with Mode",
-            "Drop Rows with Missing Values"
-        ]
+    fill_method = st.selectbox(
+        "Choose Method",
+        ["Mean", "Median", "Mode", "Zero"],
+        key="fill_method"
     )
 
-    if st.button("Apply Data Cleaning"):
+    if st.button("Apply Missing Value Cleaning"):
 
         cleaned_df = df.copy()
 
-        try:
+        if fill_method in ["Mean", "Median"]:
 
-            if cleaning_action == "Remove Duplicate Rows":
-
-                cleaned_df = cleaned_df.drop_duplicates()
-
-            elif cleaning_action == "Fill Missing Values with 0":
-
-                cleaned_df = cleaned_df.fillna(0)
-
-            elif cleaning_action == "Fill Missing Values with Mean":
-
-                for col in cleaned_df.select_dtypes(
-                    include=np.number
-                ).columns:
-
-                    cleaned_df[col] = cleaned_df[col].fillna(
-                        cleaned_df[col].mean()
-                    )
-
-            elif cleaning_action == "Fill Missing Values with Median":
-
-                for col in cleaned_df.select_dtypes(
-                    include=np.number
-                ).columns:
-
-                    cleaned_df[col] = cleaned_df[col].fillna(
-                        cleaned_df[col].median()
-                    )
-
-            elif cleaning_action == "Fill Missing Values with Mode":
-
-                for col in cleaned_df.columns:
-
-                    modes = cleaned_df[col].mode()
-
-                    if not modes.empty:
-
-                        cleaned_df[col] = cleaned_df[col].fillna(
-                            modes.iloc[0]
-                        )
-
-            elif cleaning_action == "Drop Rows with Missing Values":
-
-                cleaned_df = cleaned_df.dropna()
+            if not pd.api.types.is_numeric_dtype(
+                cleaned_df[missing_col]
+            ):
+                st.error("Mean and Median work only with numeric columns.")
 
             else:
 
-                st.warning("Please select a cleaning operation.")
+                fill_value = (
+                    cleaned_df[missing_col].mean()
+                    if fill_method == "Mean"
+                    else cleaned_df[missing_col].median()
+                )
 
-                st.stop()
+                cleaned_df[missing_col] = cleaned_df[
+                    missing_col
+                ].fillna(fill_value)
+
+                st.session_state.data = cleaned_df.copy()
+
+                st.success("Missing values cleaned successfully.")
+
+                st.rerun()
+
+        elif fill_method == "Mode":
+
+            modes = cleaned_df[missing_col].mode()
+
+            if not modes.empty:
+
+                cleaned_df[missing_col] = cleaned_df[
+                    missing_col
+                ].fillna(modes.iloc[0])
+
+                st.session_state.data = cleaned_df.copy()
+
+                st.success("Missing values cleaned successfully.")
+
+                st.rerun()
+
+        else:
+
+            cleaned_df[missing_col] = cleaned_df[
+                missing_col
+            ].fillna(0)
 
             st.session_state.data = cleaned_df.copy()
 
-            st.success("Data Cleaning Completed Successfully!")
+            st.success("Missing values cleaned successfully.")
 
-            st.write(
-                f"Rows Before Cleaning: {len(df)}"
-            )
+            st.rerun()
 
-            st.write(
-                f"Rows After Cleaning: {len(cleaned_df)}"
-            )
+    st.markdown("### Download Cleaned Dataset")
 
-            st.dataframe(
-                cleaned_df.head(100),
-                use_container_width=True
-            )
-
-            csv_data = cleaned_df.to_csv(
-                index=False
-            ).encode("utf-8")
-
-            st.download_button(
-                "⬇️ Download Cleaned CSV",
-                data=csv_data,
-                file_name="cleaned_dataset.csv",
-                mime="text/csv"
-            )
-
-            st.info(
-                "Refresh the page to view the updated dashboard."
-            )
-
-        except Exception as e:
-
-            st.error(f"Cleaning Error: {e}")
-
-    st.markdown("### Download Original Dataset")
-
-    original_csv = df.to_csv(
+    csv_data = df.to_csv(
         index=False
-    ).encode("utf-8")
+    ).encode("utf-8-sig")
 
     st.download_button(
-        "⬇️ Download Dataset",
-        data=original_csv,
-        file_name="dataset.csv",
+        label="⬇️ Download Cleaned CSV",
+        data=csv_data,
+        file_name="cleaned_dataset.csv",
         mime="text/csv"
     )
 
-
 # ==========================================
-# LOCAL DATA QUESTION ANSWER
+# LOCAL DATA ASSISTANT
 # ==========================================
 
-def answer_data_question_local(question, data):
+def local_answer(question, data):
 
-    question_lower = question.lower()
+    q = question.lower()
 
-    numeric_columns = data.select_dtypes(
+    numeric_cols = data.select_dtypes(
         include=np.number
     ).columns.tolist()
 
-    if any(word in question_lower for word in [
-        "row", "rows", "record", "records"
-    ]):
+    if "row" in q or "records" in q:
+        return f"Total rows: {len(data):,}"
 
-        return f"Your dataset contains {len(data):,} rows."
+    if "column" in q:
+        return f"Columns: {', '.join(map(str, data.columns))}"
 
-    if any(word in question_lower for word in [
-        "column", "columns"
-    ]):
+    if "missing" in q or "null" in q:
+        return f"Missing values: {data.isnull().sum().sum():,}"
 
+    if "duplicate" in q:
+        return f"Duplicate rows: {data.duplicated().sum():,}"
+
+    if "summary" in q or "overview" in q:
         return (
-            "Your dataset columns are: "
-            + ", ".join(data.columns.astype(str))
+            f"Rows: {len(data):,}\n\n"
+            f"Columns: {len(data.columns)}\n\n"
+            f"Missing Values: {data.isnull().sum().sum():,}\n\n"
+            f"Duplicates: {data.duplicated().sum():,}"
         )
 
-    if any(word in question_lower for word in [
-        "missing", "null", "empty"
-    ]):
-
-        return (
-            "Total missing values: "
-            + str(data.isnull().sum().sum())
-        )
-
-    if "duplicate" in question_lower:
-
-        return (
-            "Total duplicate rows: "
-            + str(data.duplicated().sum())
-        )
-
-    if any(word in question_lower for word in [
-        "average", "mean"
-    ]):
-
-        if numeric_columns:
-
-            return data[numeric_columns].mean().to_string()
-
-    if "maximum" in question_lower or "highest" in question_lower:
-
-        if numeric_columns:
-
-            return data[numeric_columns].max().to_string()
-
-    if "minimum" in question_lower or "lowest" in question_lower:
-
-        if numeric_columns:
-
-            return data[numeric_columns].min().to_string()
-
-    return (
-        "I can help with rows, columns, missing values, "
-        "duplicates, averages, maximum and minimum values. "
-        "For advanced questions, configure Gemini API."
+    matched = next(
+        (c for c in data.columns if str(c).lower() in q),
+        None
     )
 
+    if matched in numeric_cols:
+
+        series = data[matched].dropna()
+
+        if "average" in q or "mean" in q:
+            return f"Average {matched}: {series.mean():,.2f}"
+
+        if "highest" in q or "maximum" in q:
+            return f"Maximum {matched}: {series.max():,.2f}"
+
+        if "lowest" in q or "minimum" in q:
+            return f"Minimum {matched}: {series.min():,.2f}"
+
+        if "total" in q or "sum" in q:
+            return f"Total {matched}: {series.sum():,.2f}"
+
+    return "Please configure Gemini API for advanced AI answers."
 
 # ==========================================
-# GEMINI AI DATA ANALYSIS
+# GEMINI DATASET CONTEXT
+# ==========================================
+
+def build_dataset_context(data):
+
+    numeric_cols = data.select_dtypes(
+        include=np.number
+    ).columns.tolist()
+
+    context = {
+        "rows": len(data),
+        "columns": list(map(str, data.columns)),
+        "data_types": {
+            str(c): str(data[c].dtype)
+            for c in data.columns
+        },
+        "missing_values": {
+            str(c): int(data[c].isnull().sum())
+            for c in data.columns
+        },
+        "duplicates": int(data.duplicated().sum())
+    }
+
+    if numeric_cols:
+        context["numeric_summary"] = (
+            data[numeric_cols]
+            .describe()
+            .round(2)
+            .to_dict()
+        )
+
+    categorical_cols = data.select_dtypes(
+        include=["object", "category", "bool"]
+    ).columns.tolist()
+
+    context["categories"] = {}
+
+    for col in categorical_cols[:15]:
+
+        context["categories"][str(col)] = (
+            data[col]
+            .fillna("Missing")
+            .astype(str)
+            .value_counts()
+            .head(8)
+            .to_dict()
+        )
+
+    return context
+
+# ==========================================
+# GEMINI AI ANSWER
 # ==========================================
 
 def answer_data_question(question, data):
 
     if not GEMINI_CONNECTED or client is None:
-
-        return (
-            "Gemini API is not connected.\n\n"
-            + answer_data_question_local(question, data)
-        )
+        return local_answer(question, data)
 
     try:
 
-        numeric_summary = data.describe(
-            include=[np.number]
-        ).to_string()
-
-        missing_summary = data.isnull().sum().to_string()
-
-        column_types = data.dtypes.astype(str).to_string()
-
-        categorical_summary = ""
-
-        categorical_columns = data.select_dtypes(
-            include=["object", "category"]
-        ).columns.tolist()
-
-        for col in categorical_columns[:10]:
-
-            categorical_summary += (
-                f"\n{col}:\n"
-                + data[col].value_counts(
-                    dropna=False
-                ).head(10).to_string()
-            )
-
-        dataset_context = f"""
-DATASET INFORMATION
-
-Total Rows: {len(data)}
-Total Columns: {len(data.columns)}
-
-COLUMN NAMES:
-{list(data.columns)}
-
-DATA TYPES:
-{column_types}
-
-MISSING VALUES:
-{missing_summary}
-
-NUMERIC SUMMARY:
-{numeric_summary}
-
-TOP CATEGORICAL VALUES:
-{categorical_summary}
-"""
+        context = build_dataset_context(data)
 
         prompt = f"""
-You are MY AI ANALYST, an intelligent data analyst.
+You are MY AI ANALYST, an expert data analyst.
 
-Analyze the dataset information and answer the user's question.
+Analyze the dataset context and answer the user's question.
 
-Rules:
-1. Give accurate and clear answers.
-2. Use simple professional language.
-3. Use numbers from the provided dataset summary.
-4. Never invent data.
-5. If information is unavailable, say so.
-6. Format answers using headings and bullet points when useful.
+Be accurate, helpful and clear.
+Use headings and bullet points.
+Never invent numbers.
+If the data is insufficient, explain why.
 
-DATASET SUMMARY:
-{dataset_context}
+DATASET CONTEXT:
+{context}
 
 USER QUESTION:
 {question}
@@ -937,7 +897,6 @@ USER QUESTION:
         )
 
         if response.text:
-
             return response.text
 
         return "Gemini returned an empty response."
@@ -945,109 +904,103 @@ USER QUESTION:
     except Exception as e:
 
         return (
-            "Gemini API Error: "
-            + str(e)
-            + "\n\nLocal Analysis:\n"
-            + answer_data_question_local(question, data)
+            "Gemini API Error:\n\n"
+            f"{str(e)}\n\n"
+            "Please check API key, model availability and quota."
         )
 
-
 # ==========================================
-# AI CHATBOT
+# AI DATA CHATBOT
 # ==========================================
 
 with tab_chat:
 
-    st.subheader("🤖 MY AI ANALYST CHATBOT")
+    st.subheader("🤖 MY AI DATA ASSISTANT")
 
-    st.write(
+    st.caption(
         "Ask questions about your uploaded dataset."
     )
 
     if GEMINI_CONNECTED:
-
-        st.success("🟢 Gemini AI Connected")
-
+        st.success("Gemini AI is configured.")
     else:
+        st.warning("Gemini is not configured. Local assistant is active.")
 
-        st.warning(
-            "🟠 Gemini unavailable. Local analysis is active."
-        )
+    st.info(
+        "Privacy: Dataset column names and aggregate summaries are sent "
+        "to Gemini, not the full raw dataset rows. Your question is also sent."
+    )
 
-    st.markdown("### Suggested Questions")
+    st.markdown("### 💡 Suggested Questions")
 
     suggestions = [
-        "How many rows are in my dataset?",
-        "Which columns have missing values?",
-        "Show me the average of numeric columns.",
-        "Are there duplicate records?",
-        "Give me an overview of my dataset."
+        "Give me a dataset overview",
+        "What are the important insights?",
+        "Show missing values",
+        "How many duplicate rows?",
+        "Analyze numeric columns",
+        "Summarize sales performance",
+        "Which categories appear most often?",
+        "What should I clean in this dataset?"
     ]
 
-    cols = st.columns(2)
+    cols = st.columns(4)
 
     for i, suggestion in enumerate(suggestions):
 
-        with cols[i % 2]:
+        with cols[i % 4]:
 
             if st.button(
                 suggestion,
                 key=f"suggestion_{i}"
             ):
 
-                answer = answer_data_question(
-                    suggestion,
-                    df
-                )
-
                 st.session_state.chat_history.append({
                     "role": "user",
                     "content": suggestion
                 })
 
-                st.session_state.chat_history.append({
-                    "role": "assistant",
-                    "content": answer
-                })
-
-    st.markdown("---")
-
-    for message in st.session_state.chat_history:
-
-        with st.chat_message(message["role"]):
-
-            st.markdown(message["content"])
-
-    user_question = st.chat_input(
-        "Ask anything about your dataset..."
-    )
-
-    if user_question:
-
-        st.session_state.chat_history.append({
-            "role": "user",
-            "content": user_question
-        })
-
-        with st.chat_message("user"):
-
-            st.markdown(user_question)
-
-        with st.chat_message("assistant"):
-
-            with st.spinner("Analyzing your data..."):
-
-                answer = answer_data_question(
-                    user_question,
+                response = answer_data_question(
+                    suggestion,
                     df
                 )
 
-            st.markdown(answer)
+                st.session_state.chat_history.append({
+                    "role": "assistant",
+                    "content": response
+                })
+
+                st.rerun()
+
+    st.markdown("---")
+
+    for item in st.session_state.chat_history:
+
+        with st.chat_message(item["role"]):
+            st.markdown(item["content"])
+
+    prompt = st.chat_input(
+        "Ask anything about your uploaded dataset..."
+    )
+
+    if prompt:
+
+        st.session_state.chat_history.append({
+            "role": "user",
+            "content": prompt
+        })
+
+        response = answer_data_question(
+            prompt,
+            df
+        )
 
         st.session_state.chat_history.append({
             "role": "assistant",
-            "content": answer
+            "content": response
         })
+
+        st.rerun()
 
     if st.button("🗑️ Clear Chat History"):
 
@@ -1055,47 +1008,30 @@ with tab_chat:
 
         st.rerun()
 
-
 # ==========================================
 # ABOUT
 # ==========================================
 
 with tab_about:
 
-    st.subheader("ℹ️ About MY AI ANALYST")
+    st.subheader("⚡ MY AI ANALYST")
 
     st.markdown("""
-    ## ⚡ MY AI ANALYST
+    **Your Intelligent Data Analysis Dashboard**
 
-    MY AI ANALYST is an intelligent data analysis
-    dashboard designed to make data analysis easier.
-
-    ### Features
-
-    - CSV and Excel Upload
-    - Automatic Data Overview
-    - Smart Insights
-    - Interactive Charts
-    - Top 10 Analysis
-    - Correlation Heatmap
-    - Data Cleaning
-    - AI-Powered Data Chatbot
-    - Gemini API Integration
-
-    ### Technology Stack
-
-    - Python
-    - Streamlit
-    - Pandas
-    - NumPy
-    - Plotly
-    - Google Gemini AI
+    Analyse datasets, generate insights, create charts,
+    clean data and ask questions using AI.
     """)
 
-    st.success(
-        "Created by Kailash Chandra"
+    st.markdown("### Ownership & Credits")
+
+    st.success("Created by Kailash Chandra")
+
+    st.write(
+        "**Technology:** Python • Streamlit • Pandas • NumPy • Plotly • Gemini AI"
     )
 
+    st.write("**Version:** 3.1")
 
 # ==========================================
 # FOOTER
@@ -1104,13 +1040,8 @@ with tab_about:
 st.markdown("---")
 
 st.markdown(
-    """
-    <div style="text-align:center; color:#00FFB3;">
-        <h4>⚡ MY AI ANALYST</h4>
-        <p>Your Intelligent Data Analysis Dashboard</p>
-        <p>Created by Kailash Chandra</p>
-        <p>Version 3.0</p>
-    </div>
-    """,
+    "<center style='color:#00FFB3;'>"
+    "⚡ MY AI ANALYST | Created by Kailash Chandra | V3.1"
+    "</center>",
     unsafe_allow_html=True
 )
