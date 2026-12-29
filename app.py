@@ -18,7 +18,7 @@ st.set_page_config(
 # GEMINI API CONNECTION
 # ==========================================
 
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_CONNECTED = False
 client = None
 
