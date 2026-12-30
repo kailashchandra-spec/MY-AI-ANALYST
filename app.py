@@ -1092,55 +1092,56 @@ with tab_sql:
     st.markdown("### 📥 Import Dataset to SQL")
 
     st.info(
-        "Importing your uploaded CSV/Excel dataset into SQL "
-        "is optional. Nothing will be imported automatically."
+        "CSV/Excel import is optional. "
+        "No dataset will be imported automatically."
     )
 
     import_name = st.text_input(
         "Enter SQL Table Name",
-        value="my_dataset"
+        value="my_dataset",
+        key="sql_import_name"
     )
 
     if st.button("📥 Import Uploaded Dataset to SQL"):
 
-        if not re.fullmatch(
-            r"[A-Za-z_][A-Za-z0-9_]*",
-            import_name
-        ):
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", import_name):
 
-            st.error("Invalid table name.")
+            st.error("Invalid SQL table name.")
+
+        elif df is None or df.empty:
+
+            st.error("Please upload a valid dataset first.")
 
         else:
 
             try:
 
+                con = st.session_state.sql_connection
+
                 con.register(
                     "uploaded_dataframe",
-                    df
+                    df.copy()
                 )
 
-                quoted_name = '"' + import_name + '"'
-
                 con.execute(
-                    f"CREATE OR REPLACE TABLE {quoted_name} "
-                    "AS SELECT * FROM uploaded_dataframe"
+                    f'CREATE OR REPLACE TABLE "{import_name}" '
+                    'AS SELECT * FROM uploaded_dataframe'
                 )
 
                 con.unregister("uploaded_dataframe")
 
                 st.success(
                     f"Successfully imported {len(df):,} rows "
-                    f"into table '{import_name}'."
+                    f"into SQL table '{import_name}'."
                 )
 
                 st.rerun()
 
             except Exception as e:
 
-                st.error(f"Import Error: {e}")
+                st.error(f"SQL Import Error: {e}")
 
     st.markdown("---")
-
     # --------------------------------------
     # SQL TABLE EXPLORER
     # --------------------------------------
