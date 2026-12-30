@@ -3,6 +3,8 @@ import pandas as pd
 import plotly.express as px
 import numpy as np
 from google import genai
+import duckdb
+import re
 
 # ==========================================
 # PAGE SETTINGS
@@ -43,6 +45,18 @@ if "uploaded_key" not in st.session_state:
 
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
+# ==========================================
+# SQL DATABASE SESSION
+# ==========================================
+
+if "sql_connection" not in st.session_state:
+    st.session_state.sql_connection = duckdb.connect(":memory:")
+
+if "sql_history" not in st.session_state:
+    st.session_state.sql_history = []
+
+if "sql_tables" not in st.session_state:
+    st.session_state.sql_tables = []    
 
 # ==========================================
 # NEON DESIGN
@@ -271,13 +285,14 @@ with k4:
 # TABS
 # ==========================================
 
-tab_overview, tab_insights, tab_visualize, tab_top10, tab_clean, tab_chat, tab_about = st.tabs([
+tab_overview, tab_insights, tab_visualize, tab_top10, tab_clean, tab_chat, tab_sql, tab_about = st.tabs([
     "📋 Data Overview",
     "🧠 Smart Insights",
     "📈 Visualization",
     "🏆 Top 10 Analysis",
     "🧹 Data Cleaning",
     "🤖 AI Data Chatbot",
+    "💻 SQL Studio",
     "ℹ️ About"
 ])
 
