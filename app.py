@@ -285,7 +285,7 @@ with k4:
 # TABS
 # ==========================================
 
-tab_overview, tab_insights, tab_visualize, tab_top10, tab_clean, tab_chat, tab_sql, tab_about = st.tabs([
+tab_overview, tab_insights, tab_visualize, tab_top10, tab_clean, tab_chat, tab_sql, tab_quality, tab_about = st.tabs([
     "📋 Data Overview",
     "🧠 Smart Insights",
     "📈 Visualization",
@@ -293,9 +293,9 @@ tab_overview, tab_insights, tab_visualize, tab_top10, tab_clean, tab_chat, tab_s
     "🧹 Data Cleaning",
     "🤖 AI Data Chatbot",
     "💻 SQL Studio",
+    "🛡️ Data Quality",
     "ℹ️ About"
 ])
-
 # ==========================================
 # DATA OVERVIEW
 # ==========================================
