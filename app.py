@@ -1049,6 +1049,437 @@ with tab_about:
     st.write("**Version:** 3.1")
 
 # ==========================================
+# 💻 SQL STUDIO
+# ==========================================
+
+with tab_sql:
+
+    st.subheader("💻 MY AI ANALYST - SQL STUDIO")
+
+    st.caption(
+        "Professional SQL Query Editor powered by DuckDB"
+    )
+
+    con = st.session_state.sql_connection
+
+    # --------------------------------------
+    # SQL DATABASE INFORMATION
+    # --------------------------------------
+
+    st.markdown("### 📊 Database Overview")
+
+    tables = con.execute("""
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = 'main'
+        ORDER BY table_name
+    """).fetchdf()
+
+    total_tables = len(tables)
+
+    c1, c2, c3 = st.columns(3)
+
+    c1.metric("Database", "DuckDB")
+    c2.metric("SQL Tables", total_tables)
+    c3.metric("Query History", len(st.session_state.sql_history))
+
+    st.markdown("---")
+
+    # --------------------------------------
+    # OPTIONAL DATA IMPORT
+    # --------------------------------------
+
+    st.markdown("### 📥 Import Dataset to SQL")
+
+    st.info(
+        "Importing your uploaded CSV/Excel dataset into SQL "
+        "is optional. Nothing will be imported automatically."
+    )
+
+    import_name = st.text_input(
+        "Enter SQL Table Name",
+        value="my_dataset"
+    )
+
+    if st.button("📥 Import Uploaded Dataset to SQL"):
+
+        if not re.fullmatch(
+            r"[A-Za-z_][A-Za-z0-9_]*",
+            import_name
+        ):
+
+            st.error("Invalid table name.")
+
+        else:
+
+            try:
+
+                con.register(
+                    "uploaded_dataframe",
+                    df
+                )
+
+                quoted_name = '"' + import_name + '"'
+
+                con.execute(
+                    f"CREATE OR REPLACE TABLE {quoted_name} "
+                    "AS SELECT * FROM uploaded_dataframe"
+                )
+
+                con.unregister("uploaded_dataframe")
+
+                st.success(
+                    f"Successfully imported {len(df):,} rows "
+                    f"into table '{import_name}'."
+                )
+
+                st.rerun()
+
+            except Exception as e:
+
+                st.error(f"Import Error: {e}")
+
+    st.markdown("---")
+
+    # --------------------------------------
+    # SQL TABLE EXPLORER
+    # --------------------------------------
+
+    st.markdown("### 🗂️ SQL Table Explorer")
+
+    tables = con.execute("""
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = 'main'
+        ORDER BY table_name
+    """).fetchdf()
+
+    if not tables.empty:
+
+        selected_table = st.selectbox(
+            "Select SQL Table",
+            tables["table_name"].tolist()
+        )
+
+        if st.button("👁️ Preview Selected Table"):
+
+            try:
+
+                quoted_table = '"' + selected_table.replace('"', '""') + '"'
+
+                preview = con.execute(
+                    f"SELECT * FROM {quoted_table} LIMIT 100"
+                ).fetchdf()
+
+                st.dataframe(
+                    preview,
+                    use_container_width=True
+                )
+
+            except Exception as e:
+
+                st.error(str(e))
+
+        if st.button("🗑️ Drop Selected Table"):
+
+            try:
+
+                quoted_table = '"' + selected_table.replace('"', '""') + '"'
+
+                con.execute(
+                    f"DROP TABLE {quoted_table}"
+                )
+
+                st.success("Table deleted successfully.")
+
+                st.rerun()
+
+            except Exception as e:
+
+                st.error(str(e))
+
+    else:
+
+        st.info(
+            "No SQL tables available. Import a dataset or create "
+            "a table using SQL."
+        )
+
+    st.markdown("---")
+
+    # --------------------------------------
+    # SQL QUERY EDITOR
+    # --------------------------------------
+
+    st.markdown("### ⌨️ SQL Query Editor")
+
+    st.caption(
+        "Write and execute SQL queries below."
+    )
+
+    default_query = """-- Welcome to MY AI ANALYST SQL STUDIO
+
+-- View all tables
+SHOW TABLES;
+
+-- Example after importing a dataset:
+-- SELECT * FROM my_dataset LIMIT 10;
+"""
+
+    sql_query = st.text_area(
+        "SQL Editor",
+        value=default_query,
+        height=250,
+        key="sql_editor"
+    )
+
+    if st.button("▶️ RUN SQL QUERY", type="primary"):
+
+        try:
+
+            query = sql_query.strip()
+
+            if not query:
+
+                st.warning("Please enter a SQL query.")
+
+            elif ";" in query.rstrip(";"):
+
+                st.warning(
+                    "Please execute one SQL statement at a time."
+                )
+
+            else:
+
+                result = con.execute(query)
+
+                st.session_state.sql_history.append({
+                    "query": query,
+                    "status": "Success"
+                })
+
+                if result.description:
+
+                    result_df = result.fetchdf()
+
+                    st.success(
+                        f"Query executed successfully! "
+                        f"{len(result_df):,} rows returned."
+                    )
+
+                    st.markdown("### 📊 Query Results")
+
+                    st.dataframe(
+                        result_df,
+                        use_container_width=True
+                    )
+
+                    csv_result = result_df.to_csv(
+                        index=False
+                    ).encode("utf-8-sig")
+
+                    st.download_button(
+                        "⬇️ Download SQL Results",
+                        data=csv_result,
+                        file_name="sql_results.csv",
+                        mime="text/csv"
+                    )
+
+                else:
+
+                    st.success(
+                        "SQL command executed successfully!"
+                    )
+
+                st.rerun()
+
+        except Exception as e:
+
+            st.session_state.sql_history.append({
+                "query": sql_query,
+                "status": f"Error: {str(e)}"
+            })
+
+            st.error(f"SQL Error: {e}")
+
+    st.markdown("---")
+
+    # --------------------------------------
+    # SQL COMMAND REFERENCE
+    # --------------------------------------
+
+    st.markdown("### 📚 SQL Command Library")
+
+    with st.expander("Basic SQL Commands"):
+
+        st.code("""
+SELECT * FROM my_dataset;
+
+SELECT * FROM my_dataset LIMIT 10;
+
+SELECT DISTINCT column_name
+FROM my_dataset;
+
+SELECT COUNT(*)
+FROM my_dataset;
+""", language="sql")
+
+    with st.expander("Filtering and Sorting"):
+
+        st.code("""
+SELECT *
+FROM my_dataset
+WHERE column_name = 'Value';
+
+SELECT *
+FROM my_dataset
+ORDER BY column_name DESC;
+
+SELECT *
+FROM my_dataset
+WHERE column_name IS NOT NULL;
+""", language="sql")
+
+    with st.expander("GROUP BY and HAVING"):
+
+        st.code("""
+SELECT category, COUNT(*)
+FROM my_dataset
+GROUP BY category;
+
+SELECT category, SUM(sales)
+FROM my_dataset
+GROUP BY category
+HAVING SUM(sales) > 1000;
+""", language="sql")
+
+    with st.expander("JOIN Operations"):
+
+        st.code("""
+SELECT *
+FROM table_a
+INNER JOIN table_b
+ON table_a.id = table_b.id;
+
+SELECT *
+FROM table_a
+LEFT JOIN table_b
+ON table_a.id = table_b.id;
+
+SELECT *
+FROM table_a
+RIGHT JOIN table_b
+ON table_a.id = table_b.id;
+
+SELECT *
+FROM table_a
+FULL OUTER JOIN table_b
+ON table_a.id = table_b.id;
+""", language="sql")
+
+    with st.expander("Subqueries and CTEs"):
+
+        st.code("""
+SELECT *
+FROM my_dataset
+WHERE sales > (
+    SELECT AVG(sales)
+    FROM my_dataset
+);
+
+WITH sales_summary AS (
+    SELECT category, SUM(sales) AS total_sales
+    FROM my_dataset
+    GROUP BY category
+)
+SELECT *
+FROM sales_summary;
+""", language="sql")
+
+    with st.expander("Window Functions"):
+
+        st.code("""
+SELECT
+    *,
+    ROW_NUMBER() OVER (
+        ORDER BY sales DESC
+    ) AS ranking
+FROM my_dataset;
+
+SELECT
+    *,
+    RANK() OVER (
+        ORDER BY sales DESC
+    ) AS sales_rank
+FROM my_dataset;
+""", language="sql")
+
+    with st.expander("Table Management"):
+
+        st.code("""
+CREATE TABLE employees (
+    id INTEGER,
+    name VARCHAR,
+    salary DOUBLE
+);
+
+INSERT INTO employees
+VALUES (1, 'John', 50000);
+
+UPDATE employees
+SET salary = 60000
+WHERE id = 1;
+
+DELETE FROM employees
+WHERE id = 1;
+
+ALTER TABLE employees
+ADD COLUMN department VARCHAR;
+
+DROP TABLE employees;
+""", language="sql")
+
+    st.markdown("---")
+
+    # --------------------------------------
+    # QUERY HISTORY
+    # --------------------------------------
+
+   
+
+    st.markdown("### 🕒 SQL Query History")
+
+    if st.session_state.sql_history:
+
+        for i, item in enumerate(
+            reversed(st.session_state.sql_history)
+        ):
+
+            with st.expander(
+                f"{item['status']} | Query {len(st.session_state.sql_history)-i}"
+            ):
+
+                st.code(
+                    item["query"],
+                    language="sql"
+                )
+
+    else:
+
+        st.info("No SQL queries executed yet.")
+
+    if st.button("🗑️ Clear SQL History"):
+
+        st.session_state.sql_history = []
+
+        st.rerun()
+
+    st.markdown("---")
+
+    st.success(
+        "⚡ MY AI ANALYST SQL STUDIO | Powered by DuckDB"
+    )
+# ==========================================
 # FOOTER
 # ==========================================
 
