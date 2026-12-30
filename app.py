@@ -1026,7 +1026,277 @@ with tab_chat:
 # ==========================================
 # ABOUT
 # ==========================================
+# ==========================================
+# 🛡️ DATA QUALITY & ANOMALY DETECTION
+# ==========================================
 
+with tab_quality:
+
+    st.subheader("🛡️ Data Quality & Anomaly Detection Center")
+
+    st.caption(
+        "Analyze dataset quality, detect unusual values "
+        "and discover data problems."
+    )
+
+    # --------------------------------------
+    # DATA QUALITY SCORE
+    # --------------------------------------
+
+    total_cells = df.shape[0] * df.shape[1]
+
+    missing_count = int(df.isnull().sum().sum())
+
+    duplicate_count = int(df.duplicated().sum())
+
+    missing_penalty = (
+        (missing_count / total_cells) * 50
+        if total_cells > 0 else 0
+    )
+
+    duplicate_penalty = (
+        (duplicate_count / len(df)) * 30
+        if len(df) > 0 else 0
+    )
+
+    quality_score = max(
+        0,
+        round(100 - missing_penalty - duplicate_penalty)
+    )
+
+    if quality_score >= 90:
+        quality_status = "Excellent"
+    elif quality_score >= 75:
+        quality_status = "Good"
+    elif quality_score >= 50:
+        quality_status = "Needs Improvement"
+    else:
+        quality_status = "Poor"
+
+    st.markdown("### ⭐ Overall Data Quality Score")
+
+    score_col1, score_col2 = st.columns(2)
+
+    with score_col1:
+        st.metric(
+            "Data Quality Score",
+            f"{quality_score}/100"
+        )
+
+    with score_col2:
+        st.metric(
+            "Quality Status",
+            quality_status
+        )
+
+    st.progress(quality_score / 100)
+
+    st.markdown("---")
+
+    # --------------------------------------
+    # DATA QUALITY KPIs
+    # --------------------------------------
+
+    st.markdown("### 📊 Data Quality Overview")
+
+    q1, q2, q3, q4 = st.columns(4)
+
+    q1.metric("Total Rows", f"{len(df):,}")
+
+    q2.metric("Missing Values", f"{missing_count:,}")
+
+    q3.metric("Duplicate Rows", f"{duplicate_count:,}")
+
+    q4.metric(
+        "Complete Cells",
+        f"{total_cells - missing_count:,}"
+    )
+
+    st.markdown("---")
+
+    # --------------------------------------
+    # MISSING VALUES DETECTOR
+    # --------------------------------------
+
+    st.markdown("### 🔍 Missing Values Detection")
+
+    missing_analysis = pd.DataFrame({
+        "Column": df.columns.astype(str),
+        "Missing Values": df.isnull().sum().values,
+        "Missing Percentage": (
+            df.isnull().mean().values * 100
+        ).round(2)
+    })
+
+    missing_analysis = missing_analysis.sort_values(
+        "Missing Percentage",
+        ascending=False
+    )
+
+    st.dataframe(
+        missing_analysis,
+        use_container_width=True
+    )
+
+    # --------------------------------------
+    # DUPLICATE DETECTOR
+    # --------------------------------------
+
+    st.markdown("### 📑 Duplicate Records Detection")
+
+    if duplicate_count > 0:
+
+        st.warning(
+            f"{duplicate_count:,} duplicate rows detected."
+        )
+
+        duplicates = df[df.duplicated(keep=False)]
+
+        st.dataframe(
+            duplicates.head(100),
+            use_container_width=True
+        )
+
+    else:
+
+        st.success("No duplicate rows detected.")
+
+    st.markdown("---")
+
+    # --------------------------------------
+    # OUTLIER DETECTION
+    # --------------------------------------
+
+    st.markdown("### 🚨 Numeric Outlier Detection")
+
+    numeric_columns = df.select_dtypes(
+        include=np.number
+    ).columns.tolist()
+
+    if numeric_columns:
+
+        selected_outlier_col = st.selectbox(
+            "Select Numeric Column",
+            numeric_columns,
+            key="quality_outlier_column"
+        )
+
+        values = df[selected_outlier_col].dropna()
+
+        if len(values) >= 4:
+
+            q1_value = values.quantile(0.25)
+
+            q3_value = values.quantile(0.75)
+
+            iqr = q3_value - q1_value
+
+            lower_limit = q1_value - 1.5 * iqr
+
+            upper_limit = q3_value + 1.5 * iqr
+
+            outliers = df[
+                (df[selected_outlier_col] < lower_limit) |
+                (df[selected_outlier_col] > upper_limit)
+            ]
+
+            st.metric(
+                "Potential Outliers",
+                f"{len(outliers):,}"
+            )
+
+            st.write(
+                f"Lower Limit: {lower_limit:,.2f}"
+            )
+
+            st.write(
+                f"Upper Limit: {upper_limit:,.2f}"
+            )
+
+            if not outliers.empty:
+
+                st.warning(
+                    "Potential unusual values detected."
+                )
+
+                st.dataframe(
+                    outliers.head(100),
+                    use_container_width=True
+                )
+
+            else:
+
+                st.success(
+                    "No outliers detected using the IQR method."
+                )
+
+        else:
+
+            st.info(
+                "At least 4 numeric values are required."
+            )
+
+    else:
+
+        st.info("No numeric columns available.")
+
+    st.markdown("---")
+
+    # --------------------------------------
+    # CLEANING RECOMMENDATIONS
+    # --------------------------------------
+
+    st.markdown("### 💡 Smart Cleaning Recommendations")
+
+    if missing_count > 0:
+
+        st.warning(
+            "Missing values found. Consider using Mean, "
+            "Median or Mode imputation where appropriate."
+        )
+
+    if duplicate_count > 0:
+
+        st.warning(
+            "Duplicate records found. Review them before removal."
+        )
+
+    if missing_count == 0 and duplicate_count == 0:
+
+        st.success(
+            "No missing values or duplicate rows found."
+        )
+
+    if numeric_columns:
+
+        st.info(
+            "Review potential outliers before removing or modifying values."
+        )
+
+    st.markdown("---")
+
+    # --------------------------------------
+    # DOWNLOAD QUALITY REPORT
+    # --------------------------------------
+
+    st.markdown("### 📥 Download Data Quality Report")
+
+    report_df = missing_analysis.copy()
+
+    report_csv = report_df.to_csv(
+        index=False
+    ).encode("utf-8-sig")
+
+    st.download_button(
+        "⬇️ Download Quality Report",
+        data=report_csv,
+        file_name="data_quality_report.csv",
+        mime="text/csv"
+    )
+
+    st.success(
+        "🛡️ Data Quality Analysis Completed Successfully!"
+    )
 with tab_about:
 
     st.subheader("⚡ MY AI ANALYST")
