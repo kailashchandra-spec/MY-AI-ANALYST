@@ -1477,7 +1477,139 @@ with tab_sql:
         )
 
     st.markdown("---")
+    # --------------------------------------
+    # 🤖 SQL AI ASSISTANT
+    # --------------------------------------
 
+    st.markdown("### 🤖 SQL AI Assistant")
+
+    st.caption(
+        "Ask questions in simple English and let AI generate SQL queries."
+    )
+
+    ai_question = st.text_input(
+        "💬 What do you want to find from your SQL database?",
+        placeholder="Example: Show top 10 customers by total sales",
+        key="sql_ai_question"
+    )
+
+    if st.button("✨ Generate SQL with AI"):
+
+        if not GEMINI_CONNECTED or client is None:
+
+            st.error(
+                "Gemini AI is not connected. Please check your API key."
+            )
+
+        elif not ai_question.strip():
+
+            st.warning("Please enter your question first.")
+
+        elif total_tables == 0:
+
+            st.warning(
+                "No SQL tables available. First import a CSV/Excel "
+                "dataset using the optional import button."
+            )
+
+        else:
+
+            try:
+
+                schema_df = con.execute("""
+                    SELECT
+                        table_name,
+                        column_name,
+                        data_type
+                    FROM information_schema.columns
+                    WHERE table_schema = 'main'
+                    ORDER BY table_name, ordinal_position
+                """).fetchdf()
+
+                schema_text = schema_df.to_string(index=False)
+
+                prompt = f"""
+You are an expert DuckDB SQL developer.
+
+DATABASE SCHEMA:
+{schema_text}
+
+USER QUESTION:
+{ai_question}
+
+RULES:
+1. Generate only one DuckDB SQL query.
+2. Use only existing table and column names.
+3. Only generate SELECT or WITH queries.
+4. Never generate DROP, DELETE, UPDATE, INSERT,
+   ALTER, CREATE, or other modification commands.
+5. Do not invent table names or column names.
+6. Do not execute the query.
+7. Return only SQL code without explanations.
+8. If the question cannot be answered using this schema,
+   return: -- INSUFFICIENT_SCHEMA
+"""
+
+                response = client.models.generate_content(
+                    model=GEMINI_MODEL,
+                    contents=prompt
+                )
+
+                generated_sql = response.text.strip()
+
+                generated_sql = re.sub(
+                    r"^```(?:sql)?\s*",
+                    "",
+                    generated_sql,
+                    flags=re.IGNORECASE
+                )
+
+                generated_sql = re.sub(
+                    r"\s*```$",
+                    "",
+                    generated_sql
+                ).strip()
+
+                if generated_sql.startswith("-- INSUFFICIENT_SCHEMA"):
+
+                    st.warning(
+                        "AI cannot answer this question using the "
+                        "available database tables."
+                    )
+
+                elif not re.match(
+                    r"^(SELECT|WITH)\b",
+                    generated_sql,
+                    flags=re.IGNORECASE
+                ):
+
+                    st.error(
+                        "AI returned an invalid or unsafe SQL query."
+                    )
+
+                elif ";" in generated_sql.rstrip(";"):
+
+                    st.error(
+                        "AI generated multiple SQL statements. "
+                        "Please try again."
+                    )
+
+                else:
+
+                    st.session_state["sql_editor"] = generated_sql
+
+                    st.success(
+                        "SQL query generated successfully! "
+                        "Review it in the SQL Editor below."
+                    )
+
+                    st.rerun()
+
+            except Exception as e:
+
+                st.error(f"AI SQL Generation Error: {e}")
+
+    st.markdown("---")
     # --------------------------------------
     # SQL QUERY EDITOR
     # --------------------------------------
