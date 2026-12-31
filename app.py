@@ -294,6 +294,7 @@ tab_overview, tab_insights, tab_visualize, tab_top10, tab_clean, tab_chat, tab_s
     "🤖 AI Data Chatbot",
     "💻 SQL Studio",
     "🛡️ Data Quality",
+    "💎 Premium Analytics",
     "ℹ️ About"
 ])
 # ==========================================
